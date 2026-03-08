@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Game</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    color: #e0e0e0;
+  }
+  h1 {
+    margin-bottom: 10px;
+    font-size: 2rem;
+    color: #0f0;
+    text-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+  }
+  #score-board {
+    display: flex;
+    gap: 30px;
+    margin-bottom: 10px;
+    font-size: 1.1rem;
+  }
+  #score-board span { color: #0f0; font-weight: bold; }
+  canvas {
+    border: 2px solid #0f0;
+    border-radius: 4px;
+    box-shadow: 0 0 20px rgba(0, 255, 0, 0.2);
+    background: #0d0d1a;
+  }
+  #message {
+    margin-top: 12px;
+    font-size: 1rem;
+    height: 1.2em;
+    color: #aaa;
+  }
+  #controls {
+    margin-top: 15px;
+    display: flex;
+    gap: 8px;
+  }
+  #controls span {
+    background: #16213e;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    color: #888;
+  }
+  #controls span kbd {
+    color: #0f0;
+    font-family: inherit;
+  }
+</style>
+</head>
+<body>
+  <h1>Snake</h1>
+  <div id="score-board">
+    Score: <span id="score">0</span>
+    High Score: <span id="high-score">0</span>
+  </div>
+  <canvas id="game" width="400" height="400"></canvas>
+  <div id="message">Press any arrow key or WASD to start</div>
+  <div id="controls">
+    <span><kbd>Arrow keys</kbd> / <kbd>WASD</kbd> Move</span>
+    <span><kbd>P</kbd> Pause</span>
+    <span><kbd>R</kbd> Restart</span>
+  </div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const highScoreEl = document.getElementById('high-score');
+const messageEl = document.getElementById('message');
+
+const GRID = 20;
+const COLS = canvas.width / GRID;
+const ROWS = canvas.height / GRID;
+const BASE_SPEED = 150;
+const MIN_SPEED = 60;
+
+let snake, direction, nextDirection, food, score, highScore, gameOver, paused, started, speed, loopId;
+
+highScore = parseInt(localStorage.getItem('snakeHighScore') || '0', 10);
+highScoreEl.textContent = highScore;
+
+function init() {
+  const midX = Math.floor(COLS / 2);
+  const midY = Math.floor(ROWS / 2);
+  snake = [
+    { x: midX, y: midY },
+    { x: midX - 1, y: midY },
+    { x: midX - 2, y: midY }
+  ];
+  direction = { x: 1, y: 0 };
+  nextDirection = { x: 1, y: 0 };
+  score = 0;
+  speed = BASE_SPEED;
+  gameOver = false;
+  paused = false;
+  started = false;
+  scoreEl.textContent = '0';
+  messageEl.textContent = 'Press any arrow key or WASD to start';
+  placeFood();
+  draw();
+  if (loopId) clearTimeout(loopId);
+}
+
+function placeFood() {
+  let pos;
+  do {
+    pos = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+  } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+  food = pos;
+}
+
+function update() {
+  if (gameOver || paused) return;
+
+  direction = { ...nextDirection };
+  const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
+
+  // Wall collision
+  if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+    endGame();
+    return;
+  }
+
+  // Self collision
+  if (snake.some(s => s.x === head.x && s.y === head.y)) {
+    endGame();
+    return;
+  }
+
+  snake.unshift(head);
+
+  // Eat food
+  if (head.x === food.x && head.y === food.y) {
+    score++;
+    scoreEl.textContent = score;
+    speed = Math.max(MIN_SPEED, BASE_SPEED - score * 3);
+    placeFood();
+  } else {
+    snake.pop();
+  }
+
+  draw();
+  loopId = setTimeout(update, speed);
+}
+
+function endGame() {
+  gameOver = true;
+  if (score > highScore) {
+    highScore = score;
+    highScoreEl.textContent = highScore;
+    localStorage.setItem('snakeHighScore', highScore);
+    messageEl.textContent = `Game Over! New high score: ${score}! Press R to restart`;
+  } else {
+    messageEl.textContent = 'Game Over! Press R to restart';
+  }
+  draw();
+}
+
+function draw() {
+  // Background
+  ctx.fillStyle = '#0d0d1a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Grid lines (subtle)
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= COLS; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * GRID, 0);
+    ctx.lineTo(i * GRID, canvas.height);
+    ctx.stroke();
+  }
+  for (let i = 0; i <= ROWS; i++) {
+    ctx.beginPath();
+    ctx.moveTo(0, i * GRID);
+    ctx.lineTo(canvas.width, i * GRID);
+    ctx.stroke();
+  }
+
+  // Food
+  ctx.fillStyle = '#ff0040';
+  ctx.shadowColor = '#ff0040';
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(food.x * GRID + GRID / 2, food.y * GRID + GRID / 2, GRID / 2 - 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Snake
+  snake.forEach((seg, i) => {
+    const ratio = 1 - i / snake.length;
+    const g = Math.floor(180 + 75 * ratio);
+    ctx.fillStyle = `rgb(0, ${g}, 0)`;
+    ctx.shadowColor = i === 0 ? '#0f0' : 'transparent';
+    ctx.shadowBlur = i === 0 ? 8 : 0;
+    const pad = i === 0 ? 1 : 2;
+    ctx.fillRect(seg.x * GRID + pad, seg.y * GRID + pad, GRID - pad * 2, GRID - pad * 2);
+  });
+  ctx.shadowBlur = 0;
+
+  // Game over overlay
+  if (gameOver) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ff0040';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 10);
+    ctx.fillStyle = '#e0e0e0';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(`Score: ${score}`, canvas.width / 2, canvas.height / 2 + 25);
+  }
+
+  // Pause overlay
+  if (paused && !gameOver) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#0f0';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2);
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  const key = e.key.toLowerCase();
+
+  // Direction mapping
+  const dirs = {
+    arrowup:    { x:  0, y: -1 }, w: { x:  0, y: -1 },
+    arrowdown:  { x:  0, y:  1 }, s: { x:  0, y:  1 },
+    arrowleft:  { x: -1, y:  0 }, a: { x: -1, y:  0 },
+    arrowright: { x:  1, y:  0 }, d: { x:  1, y:  0 }
+  };
+
+  const newDir = dirs[key];
+  if (newDir) {
+    e.preventDefault();
+    // Prevent 180-degree turns
+    if (newDir.x !== -direction.x || newDir.y !== -direction.y) {
+      nextDirection = newDir;
+    }
+    if (!started && !gameOver) {
+      started = true;
+      messageEl.textContent = '';
+      nextDirection = newDir;
+      direction = newDir;
+      loopId = setTimeout(update, speed);
+    }
+    return;
+  }
+
+  if (key === 'p' && started && !gameOver) {
+    paused = !paused;
+    messageEl.textContent = paused ? 'Paused' : '';
+    if (!paused) {
+      loopId = setTimeout(update, speed);
+    }
+    draw();
+  }
+
+  if (key === 'r') {
+    init();
+  }
+});
+
+init();
+</script>
+</body>
+</html>
